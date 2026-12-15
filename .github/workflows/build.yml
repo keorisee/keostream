@@ -1,0 +1,69 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Allows uploading the project as one zip file instead of many folders.
+      - name: Unpack zip upload
+        run: |
+          if [ ! -f settings.gradle.kts ]; then unzip -q -o ./*.zip; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      # Use your own signing key when the KEYSTORE_B64 secret exists; otherwise a temporary one.
+      # With a temporary key the app installs fine but cannot update over an older build.
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
+            echo "KS_FILE=release.keystore" >> "$GITHUB_ENV"
+            echo "KS_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KS_ALIAS=keostream" >> "$GITHUB_ENV"
+          elif [ ! -f app/personal.keystore ]; then
+            keytool -genkeypair -keystore app/release.keystore -storepass temporary1 -keypass temporary1 \
+              -alias temp -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Keostream"
+            echo "KS_FILE=release.keystore" >> "$GITHUB_ENV"
+            echo "KS_PASSWORD=temporary1" >> "$GITHUB_ENV"
+            echo "KS_ALIAS=temp" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: gradle :app:assembleRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yoru-apk
+          path: "**/build/outputs/apk/release/*.apk"
+
+      # A release gives a direct .apk link, which is easier on a phone than a zipped artifact.
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(find . -path '*/build/outputs/apk/release/*.apk' | head -n 1)
+          cp "$apk" Keostream.apk
+          gh release create "build-${{ github.run_number }}" Keostream.apk \
+            --title "Keostream build ${{ github.run_number }}" \
+            --notes "Download Keostream.apk below and open it to install." \
+            --target "${{ github.sha }}" --latest
