@@ -42,15 +42,9 @@ Download the latest `Keostream.apk` from the [Releases](https://github.com/keori
 
 ---
 
-## Contribution
-
-Contributions are always welcome! If you have any ideas or changes you want to see in the app, submit a pull request or open an issue.
-
----
-
 ## License
 
-This project is licensed under the **GNU General Public License version 3.0**.
+This project is licensed under the **Apache License 2.0**.
 
 ---
 
